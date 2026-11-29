@@ -13,12 +13,19 @@ function loadState() {
     return {
       reviews: Array.isArray(s.reviews) ? s.reviews : [],
       judgeLog: Array.isArray(s.judgeLog) ? s.judgeLog : [],
+      publishedSeedIds: Array.isArray(s.publishedSeedIds) ? s.publishedSeedIds : [],
     };
-  } catch (e) { return { reviews: [], judgeLog: [] }; }
+  } catch (e) { return { reviews: [], judgeLog: [], publishedSeedIds: [] }; }
 }
 function saveState(s) { localStorage.setItem(LS_KEY, JSON.stringify(s)); }
 
-function allReviews() { return SEED.reviews.concat(loadState().reviews); }
+// 种子 pending 被审核通过后，记其 id；allReviews 应用覆盖，让种子评价也能流转。
+function allReviews() {
+  const s = loadState();
+  const seed = SEED.reviews.map(r =>
+    s.publishedSeedIds.includes(r.id) ? { ...r, status: 'published', verified: true } : r);
+  return seed.concat(s.reviews);
+}
 function isVolunteer(r) { return r.role === 'volunteer' && r.verified === true; }
 function visibleReviews(lid) {
   return allReviews().filter(r =>
@@ -31,7 +38,7 @@ function toast(msg) {
   t.className = 'toast';
   t.textContent = msg;
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2200);
+  setTimeout(() => t.remove(), 3500);
 }
 
 // ---- tab 切换 ----
@@ -50,9 +57,9 @@ function loadStats() {
   const pub = visibleReviews();
   const volunteers = pub.filter(isVolunteer).length;
   $('#stats').innerHTML = `
-    <div class="stat"><div class="n">${pub.length}</div><div class="l">公开评价</div></div>
-    <div class="stat"><div class="n">${volunteers}</div><div class="l">志愿检测</div></div>
-    <div class="stat"><div class="n">${23 + pub.length}</div><div class="l">帮到同学</div></div>`;
+    <div class="stat"><div class="n">${pub.length}</div><div class="l">条公开评价</div></div>
+    <div class="stat"><div class="n">${volunteers}</div><div class="l">位志愿检测员</div></div>
+    <div class="stat"><div class="n">${23 + pub.length}</div><div class="l">次帮到同学</div></div>`;
 }
 
 // ---- 点位 ----
@@ -77,7 +84,7 @@ function loadLocations() {
       <h3>${l.name}</h3>
       <div class="meta">${l.campus} · ${l.spot} · ${l.kind === 'cut' ? '果切' : '整果'}</div>
       <div class="meta">${l.note}</div>
-      <div class="meta">${l.review_count} 条评价 ${l.avg_score ? `<span class="rate">★ ${l.avg_score}</span>` : ''}</div>
+      <div class="meta">${l.review_count} 条评价 ${l.avg_score ? `<span class="rate">评分 ${l.avg_score.toFixed(1)}</span>` : ''}<span class="more">查看评价 ›</span></div>
     </div>`).join('');
   document.querySelectorAll('.loc').forEach(el => {
     el.addEventListener('click', () => loadReviews(el.dataset.id));
@@ -98,7 +105,8 @@ function loadReviews(lid) {
         ${r.author} · ${r.created_at}
       </div>
       <div class="stars">${'★'.repeat(r.score)}${'☆'.repeat(5 - r.score)}</div>
-      <div class="fields"><b>品种</b> ${r.variety} ｜ <b>价格</b> ${r.price || '未提供'}（用户上报，以实际为准，${r.created_at || ''}） ｜ <b>质量</b> ${r.quality}</div>
+      <div class="fields"><b>品种</b> ${r.variety} ｜ <b>价格</b> ${r.price || '未提供'} ｜ <b>质量</b> ${r.quality}</div>
+      <span class="hint">价格为用户上报，以实际为准 · 上报于 ${r.created_at || ''}</span>
       <div class="comment">${r.comment}</div>
     </div>`).join('') : '<p class="muted">还没有公开评价，来标第一条吧。</p>';
   $('#reviews-box').style.display = 'block';
@@ -107,7 +115,14 @@ function loadReviews(lid) {
 
 // ---- 拍一拍（占位） ----
 let photoName = '';
-$('#photo').addEventListener('change', e => { photoName = e.target.files[0]?.name || ''; });
+$('#photo').addEventListener('change', e => {
+  const f = e.target.files[0];
+  photoName = f?.name || '';
+  $('#photo-name').textContent = photoName || '未选择照片';
+  const img = $('#photo-preview');
+  if (f) { img.src = URL.createObjectURL(f); img.hidden = false; }
+  else { img.hidden = true; }
+});
 $('#judge-btn').addEventListener('click', () => {
   if (!photoName) return toast('请先选一张照片');
   const s = loadState();
@@ -142,9 +157,28 @@ $('#review-form').addEventListener('submit', e => {
     verified: false,
   });
   saveState(s);
-  toast('已提交，审核通过后公开 ✅');
+  $('#review-form').querySelectorAll('.submit-ok').forEach(x => x.remove());
+  const box = document.createElement('div');
+  box.className = 'submit-ok';
+  box.innerHTML = '<b>✅ 已收到，审核通过后会公开</b><p>谢谢你！这条评价会留在地图上，帮后面同学少踩一个坑。可到「审核台」查看它的状态。</p>';
+  $('#review-form').prepend(box);
   e.target.reset();
+  $('#photo-name').textContent = '未选择照片';
+  $('#f-score').value = '';
+  $('#score-hint').textContent = '点星星打分，5 分最好';
+  document.querySelectorAll('#f-score-stars button').forEach(b => b.classList.remove('on'));
   loadStats();
+});
+
+// 星条打分（44px 触控区）
+const SCORE_WORDS = { 1: '差', 2: '较差', 3: '一般', 4: '不错', 5: '很好' };
+$('#f-score-stars').addEventListener('click', e => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  const v = +b.dataset.v;
+  $('#f-score').value = v;
+  e.currentTarget.querySelectorAll('button').forEach(c => c.classList.toggle('on', +c.dataset.v <= v));
+  $('#score-hint').textContent = v + ' 分 · ' + SCORE_WORDS[v];
 });
 
 // ---- 审核面板 ----
@@ -160,8 +194,16 @@ function loadPending() {
   document.querySelectorAll('[data-publish]').forEach(btn => {
     btn.addEventListener('click', () => {
       const s = loadState();
-      const r = s.reviews.find(x => x.id === btn.dataset.publish);
-      if (r) { r.status = 'published'; r.verified = true; saveState(s); }
+      const rid = btn.dataset.publish;
+      const r = s.reviews.find(x => x.id === rid);
+      if (r) {
+        // 用户提交的评价：改本地状态
+        r.status = 'published'; r.verified = true; saveState(s);
+      } else if (SEED.reviews.some(x => x.id === rid)) {
+        // 种子评价：记入已发布集合（allReviews 会应用覆盖）
+        if (!s.publishedSeedIds.includes(rid)) s.publishedSeedIds.push(rid);
+        saveState(s);
+      }
       toast('已公开');
       loadPending(); loadStats(); loadLocations();
     });

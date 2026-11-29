@@ -16,7 +16,7 @@
   <button class="tab active" data-tab="map">🗺️ 点位</button>
   <button class="tab" data-tab="judge">📷 拍一拍</button>
   <button class="tab" data-tab="submit">✍️ 标一句</button>
-  <button class="tab" data-tab="audit">🔍 审核</button>
+  <button class="tab" data-tab="audit">🛡️ 审核台</button>
 </nav>
 
 <main>
@@ -25,6 +25,7 @@
     <div class="hero">
       <div class="hero-title">大家的真实评价，都在这</div>
       <div class="hero-sub">买瓜前看一眼，少花钱、少浪费。你的一次标注，也是在帮同学。</div>
+      <p class="trust">初始数据由 ✅ 志愿检测员实地核验，你的评价经审核后公开；已有 <b>29 位同学</b>参考过这些评价。</p>
     </div>
     <div id="stats" class="stats"></div>
     <div id="campus-filter" class="filter"></div>
@@ -40,7 +41,12 @@
     <div class="card pad">
       <h3>AI 帮你看一眼</h3>
       <p class="muted">拍张照片，AI 帮忙判断品质。当前为<strong>演示模式</strong>，接口已预留、暂未接入真实 AI。</p>
-      <input type="file" id="photo" accept="image/*" capture="environment">
+      <label class="photo-pick">
+        <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+        <span class="photo-btn">📷 拍照 / 从相册选</span>
+        <span class="photo-name" id="photo-name">未选择照片</span>
+        <img id="photo-preview" alt="照片预览" hidden>
+      </label>
       <button id="judge-btn" class="primary">开始判断</button>
       <div id="judge-result" class="result" style="display:none"></div>
       <p class="disclaimer">AI 判断仅供参考，不保熟哦 😋</p>
@@ -64,22 +70,24 @@
       <label>价格 <input id="f-price" placeholder="如 12元/盒" required>
         <span class="hint">价格为用户上报，以实际为准</span>
       </label>
-      <label>质量评价
+      <label>口感标签
         <select id="f-quality" required>
+          <option value="" disabled selected>请选择最接近的描述…</option>
           <option value="甜度高、新鲜">甜度高、新鲜</option>
           <option value="一般，偏生">一般，偏生</option>
           <option value="还不错">还不错</option>
           <option value="不推荐">不推荐</option>
         </select>
+        <span class="hint">选一个最接近的描述</span>
       </label>
       <label>评分
-        <select id="f-score" required>
-          <option value="5">⭐⭐⭐⭐⭐ 很好</option>
-          <option value="4">⭐⭐⭐⭐ 不错</option>
-          <option value="3">⭐⭐⭐ 一般</option>
-          <option value="2">⭐⭐ 较差</option>
-          <option value="1">⭐ 差</option>
-        </select>
+        <div class="star-rate" id="f-score-stars">
+          <button type="button" data-v="1">★</button><button type="button" data-v="2">★</button>
+          <button type="button" data-v="3">★</button><button type="button" data-v="4">★</button>
+          <button type="button" data-v="5">★</button>
+        </div>
+        <input type="hidden" id="f-score" name="score">
+        <span class="hint" id="score-hint">点星星打分，5 分最好</span>
       </label>
       <label>你的称呼 <input id="f-author" placeholder="如 同学-小李" required></label>
       <label>留言 <textarea id="f-comment" rows="3" placeholder="帮后面的人多说两句..." required></textarea></label>
@@ -93,6 +101,7 @@
     <div class="card pad">
       <h3>待审核反馈</h3>
       <p class="muted">社区反馈需审核后公开。此处为管理视图，用于把关内容可信度。</p>
+      <p class="hint">演示视图：模拟志愿检测员审核，正式版仅管理员可见。</p>
       <div id="pending-list"></div>
     </div>
   </section>

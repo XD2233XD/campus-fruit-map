@@ -11,3 +11,6 @@ data/runtime.json
 __pycache__/
 *.pyc
 .DS_Store
+
+# UX 走查截图（本地证据，不入库、不发布）
+shots/

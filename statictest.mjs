@@ -18,7 +18,9 @@ function mkEl(id) {
     classList: { add() {}, remove() {} },
     dataset: {},
     addEventListener(ev, fn) { (listeners[id + ':' + ev] ||= []).push(fn); },
-    appendChild() {}, remove() {}, scrollIntoView() {},
+    appendChild() {}, remove() {}, scrollIntoView() {}, prepend() {},
+    querySelectorAll() { return []; }, querySelector() { return mkEl('sub'); },
+    closest(sel) { return sel.includes('button') ? this : null; },
     reset() { this.value = ''; },
   };
 }
@@ -45,6 +47,7 @@ const ctx = {
   console,
   Date,
   Math,
+  URL: { createObjectURL() { return 'blob:mock'; } },
   setTimeout(fn) { fn(); },
   parseInt,
 };
