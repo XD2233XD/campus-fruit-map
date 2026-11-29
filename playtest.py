@@ -200,6 +200,27 @@ def c_apply_flow(page):
     return ok, f"申请提交={applied}, 管理员身份={admin_note}, 待审项={items}, 审批后含'已通过'={'已通过' in approved}"
 
 
+def c_auto_promote(page):
+    # 以新昵称连发 3 条（模拟普通同学），第 3 条应自动解锁检测员
+    page.locator(".tab[data-tab='submit']").click()
+    name = "自测升级同学"
+    for i in range(3):
+        page.locator("#f-location").select_option(index=0)
+        page.locator("#f-variety").fill(f"测试瓜{i+1}")
+        page.locator("#f-price").fill("10元/盒")
+        page.locator("#f-quality").select_option(index=1)
+        page.locator("#f-score-stars button[data-v='4']").click()
+        page.locator("#f-author").fill(name)
+        page.locator("#f-comment").fill(f"自动解锁测试第{i+1}条")
+        page.locator("#review-form button[type=submit]").click()
+        page.wait_for_timeout(150)
+    okbox = page.locator("#review-form .submit-ok").inner_text()
+    # 贡献进度也应该显示已解锁
+    prog = page.locator("#progress-text").inner_text()
+    ok = "自动解锁" in okbox and "已解锁" in prog
+    return ok, f"第3条反馈含'自动解锁'={'自动解锁' in okbox}, 进度='{prog[:40]}'"
+
+
 def c_layout(page):
     w = page.evaluate("() => document.documentElement.scrollWidth")
     vw = page.evaluate("() => window.innerWidth")
@@ -218,7 +239,8 @@ CASES = [
     Case("7. 导航/联系按钮唤起正确 URI", c_nav_contact),
     Case("8. 身份区分：同学看不到审核台", c_identity_gate),
     Case("9. 申请检测员→管理员审批闭环", c_apply_flow),
-    Case("10. 手机视口布局无横向溢出", c_layout),
+    Case("10. 连发3条自动解锁检测员", c_auto_promote),
+    Case("11. 手机视口布局无横向溢出", c_layout),
 ]
 
 

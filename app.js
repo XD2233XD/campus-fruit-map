@@ -2,6 +2,7 @@
 const SEED = {"_comment":"种子数据：示例点位与评价。用途=冷启动演示，非真实众包结果。志愿检测员为示例账号。","locations":[{"id":"L01","name":"一食堂门口水果摊","campus":"中心校区","spot":"一食堂东门","kind":"fruit","note":"整瓜现切都有，傍晚常有折扣","contact":"138-0000-0001（示例）"},{"id":"L02","name":"南门果切店","campus":"中心校区","spot":"南门商业街","kind":"cut","note":"主打果切拼盘，可自选品种","contact":"138-0000-0002（示例）"},{"id":"L03","name":"图书馆旁水果车","campus":"中心校区","spot":"图书馆西侧","kind":"fruit","note":"流动摊，傍晚出摊","contact":"摊主无固定电话·到店问"},{"id":"L04","name":"东区超市果蔬区","campus":"东校区","spot":"教育超市一楼","kind":"cut","note":"有包装果切，明码标价","contact":"138-0000-0004（示例）"},{"id":"L05","name":"宿舍区水果便利店","campus":"东校区","spot":"7号楼下","kind":"fruit","note":"可代切","contact":"138-0000-0005（示例）"},{"id":"L06","name":"北门夜市果切摊","campus":"北校区","spot":"北门夜市入口","kind":"cut","note":"现切现卖，晚上人多","contact":"138-0000-0006（示例）"},{"id":"L07","name":"操场旁自动售货机","campus":"中心校区","spot":"操场主席台侧","kind":"cut","note":"只有盒装果切，补货不定","contact":"无人售货·无电话"},{"id":"L08","name":"校医院后门小摊","campus":"中心校区","spot":"校医院后门","kind":"fruit","note":"西瓜品种多","contact":"138-0000-0008（示例）"}],"reviews":[{"id":"R01","location_id":"L01","author":"志愿检测员-小林","role":"volunteer","kind":"fruit","variety":"麒麟西瓜","price":"2.5元/斤","quality":"甜度高、籽少","score":5,"comment":"挑了三个里最沉的那个，切开确实甜。建议傍晚买，老板会挑好的卖。","status":"published","created_at":"2026-11-20 18:30","verified":true},{"id":"R02","location_id":"L02","author":"志愿检测员-阿哲","role":"volunteer","kind":"cut","variety":"麒麟西瓜+哈密瓜拼盘","price":"12元/盒","quality":"新鲜、切得整齐","score":5,"comment":"果切现做，哈密瓜偏甜、西瓜是这个季节该有的味道。盒子密封好，带回去没洒。","status":"published","created_at":"2026-11-21 12:10","verified":true},{"id":"R03","location_id":"L04","author":"志愿检测员-小满","role":"volunteer","kind":"cut","variety":"红富士苹果","price":"8元/盒","quality":"脆甜，稍微有点干","score":4,"comment":"苹果切块很均匀，就是放久了表面有点氧化，建议买回去尽快吃。","status":"published","created_at":"2026-11-22 09:45","verified":true},{"id":"R04","location_id":"L03","author":"同学-匿名","role":"community","kind":"fruit","variety":"甜王西瓜","price":"1.8元/斤","quality":"一般，偏生","score":2,"comment":"便宜是便宜，但挑的这个没熟透，拍声音偏脆。大家注意挑。","status":"published","created_at":"2026-11-22 17:20","verified":true},{"id":"R05","location_id":"L06","author":"同学-小陈","role":"community","kind":"cut","variety":"混合果切","price":"10元/盒","quality":"还行，芒果有点酸","score":3,"comment":"但品种挺多，量也足，晚上买比白天便宜两块。","status":"published","created_at":"2026-11-23 21:05","verified":true},{"id":"R06","location_id":"L05","author":"同学-匿名","role":"community","kind":"fruit","variety":"哈密瓜","price":"3元/斤","quality":"不错","score":4,"comment":"老板帮忙挑的，切开熟度刚好。","status":"pending","created_at":"2026-11-24 19:40","verified":false},{"id":"R07","location_id":"L08","author":"同学-匿名","role":"community","kind":"fruit","variety":"西瓜","price":"","quality":"没写清楚","score":3,"comment":"忘了多少钱了，瓜还行。","status":"pending","created_at":"2026-11-24 20:15","verified":false},{"id":"R08","location_id":"L02","author":"志愿检测员-阿哲","role":"volunteer","kind":"cut","variety":"麒麟西瓜","price":"6元/盒","quality":"纯西瓜果切，甜","score":5,"comment":"适合一个人吃，分量刚好，比整瓜方便。","status":"published","created_at":"2026-11-24 16:00","verified":true}]};
 const $ = (s) => document.querySelector(s);
 
+const AUTO_PROMOTE_AT = 3; // 累计通过 N 条评价自动解锁检测员
 let allLocations = [];
 let campusFilter = '全部';
 let role = 'student'; // student | volunteer | admin（演示身份切换）
@@ -180,6 +181,29 @@ $('#judge-btn').addEventListener('click', () => {
   $('#judge-result').innerHTML = `<div class="label">看着不错 ✅</div><div class="note">演示模式：AI 判品质接口已预留，当前未接入。仅供参考，不保熟 😋</div>`;
 });
 
+// ---- 贡献计数与自动解锁检测员 ----
+function contributionOf(name) {
+  const s = loadState();
+  return s.reviews.filter(r => r.author === name).length; // 每提交 1 条计 1 点
+}
+function isAutoVolunteer(name) {
+  if (!name) return false;
+  const s = loadState();
+  return (s.promoted || []).includes(name) || contributionOf(name) >= AUTO_PROMOTE_AT;
+}
+function promote(name, s) {
+  s.promoted = s.promoted || [];
+  if (s.promoted.includes(name)) return false;
+  s.promoted.push(name);
+  // 解锁前该用户已公开的评价补标志愿检测员徽章
+  s.reviews.forEach(r => {
+    if (r.author === name) {
+      r.role = 'volunteer'; r.verified = true; r.status = 'published';
+    }
+  });
+  return true; // 调用方随后 saveState(s)
+}
+
 // ---- 提交评价 ----
 $('#review-form').addEventListener('submit', e => {
   e.preventDefault();
@@ -188,38 +212,66 @@ $('#review-form').addEventListener('submit', e => {
   if (missing.length) return toast('请填完所有字段（含评分）');
   const score = parseInt($('#f-score').value, 10);
   if (!(score >= 1 && score <= 5)) return toast('评分必须是 1-5');
-  const asVol = role === 'volunteer';
+  const author = $('#f-author').value.trim();
   const s = loadState();
+  const asVol = role === 'volunteer' || isAutoVolunteer(author); // 自动解锁优先
+  const before = contributionOf(author);
+  const after = before + 1;
+  const justUnlocked = !asVol && after >= AUTO_PROMOTE_AT && promote(author, s);
   s.reviews.push({
     id: 'U' + Math.random().toString(36).slice(2, 10),
     location_id: $('#f-location').value,
-    author: $('#f-author').value.trim(),
-    role: asVol ? 'volunteer' : 'community',
+    author: author,
+    role: (asVol || justUnlocked) ? 'volunteer' : 'community',
     kind: $('#f-kind').value,
     variety: $('#f-variety').value.trim(),
     price: $('#f-price').value.trim(),
     quality: $('#f-quality').value,
     score: score,
     comment: $('#f-comment').value.trim(),
-    status: asVol ? 'published' : 'pending',
+    status: (asVol || justUnlocked) ? 'published' : 'pending',
     created_at: new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-').slice(0, 16),
-    verified: asVol,
+    verified: (asVol || justUnlocked),
   });
   saveState(s);
   $('#review-form').querySelectorAll('.submit-ok').forEach(x => x.remove());
   const box = document.createElement('div');
   box.className = 'submit-ok';
-  box.innerHTML = asVol
-    ? '<b>✅ 已核验并公开</b><p>你的检测员评价已直接公开并带「已核验」徽章，帮后面同学少踩一个坑 🙌</p>'
-    : '<b>✅ 已收到，审核通过后会公开</b><p>谢谢你！这条评价会留在地图上，帮后面同学少踩一个坑。可到「审核台」查看它的状态。</p>';
+  if (justUnlocked || asVol) {
+    box.innerHTML = justUnlocked
+      ? '<b>🎉 恭喜！已自动解锁志愿检测员身份</b><p>你已贡献 ' + after + ' 条评价。从现在起你的评价直接核验公开、带「已核验」徽章——谢谢你在帮后面的人 🙌</p>'
+      : '<b>✅ 已核验并公开</b><p>你的检测员评价已直接公开并带「已核验」徽章，帮后面同学少踩一个坑 🙌</p>';
+  } else {
+    const left = Math.max(0, AUTO_PROMOTE_AT - after);
+    box.innerHTML = '<b>✅ 已收到，审核通过后会公开</b><p>谢谢你！这条评价会留在地图上，帮后面同学少踩一个坑。再发 <b>' + left + ' 条</b>即可自动解锁志愿检测员身份 ✨</p>';
+  }
   $('#review-form').prepend(box);
-  e.target.reset();
+  // 保留称呼，方便连续贡献与查看解锁进度；清空其它字段
+  $('#f-location').selectedIndex = 0;
+  $('#f-variety').value = ''; $('#f-price').value = ''; $('#f-comment').value = '';
+  $('#f-quality').selectedIndex = 0;
   $('#photo-name').textContent = '未选择照片';
   $('#f-score').value = '';
   $('#score-hint').textContent = '点星星打分，5 分最好';
   document.querySelectorAll('#f-score-stars button').forEach(b => b.classList.remove('on'));
   loadStats();
+  updateProgress();
 });
+
+// 贡献进度可视化（按称呼实时更新）
+function updateProgress() {
+  const name = $('#f-author').value.trim();
+  const txt = $('#progress-text');
+  const fill = $('#progress-fill');
+  if (!name) { txt.textContent = '填上称呼，看看你离解锁还差几步'; fill.style.width = '0%'; return; }
+  const n = Math.min(contributionOf(name), AUTO_PROMOTE_AT);
+  const unlocked = isAutoVolunteer(name);
+  $('#progress-fill').style.width = (n / AUTO_PROMOTE_AT * 100) + '%';
+  txt.textContent = unlocked
+    ? '🎉 已解锁志愿检测员！你的评价将直接核验公开'
+    : '已贡献 ' + n + ' / ' + AUTO_PROMOTE_AT + ' 条 · 再发 ' + (AUTO_PROMOTE_AT - n) + ' 条自动解锁';
+}
+$('#f-author').addEventListener('input', updateProgress);
 
 // 星条打分（44px 触控区）
 const SCORE_WORDS = { 1: '差', 2: '较差', 3: '一般', 4: '不错', 5: '很好' };

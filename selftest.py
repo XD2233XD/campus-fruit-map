@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import urllib.request
 import urllib.error
+import urllib.parse
 
 BASE = "http://127.0.0.1:8901"
 PASS = 0
@@ -144,6 +145,24 @@ def main():
         check("申请缺字段被拒", False, "竟然通过了")
     except urllib.error.HTTPError as e:
         check("申请缺字段被拒", e.code == 400)
+
+    # 16. 自动解锁：同一 author 连发 3 条 → 第 3 条自动晋升
+    auto_name = "自审-自动升级"
+    for i in range(3):
+        auto_payload = {
+            "location_id": "L01", "kind": "cut", "variety": f"自动升级瓜{i+1}", "price": "9元/盒",
+            "quality": "甜度高、新鲜", "score": 4, "author": auto_name,
+            "comment": f"自动解锁测试第{i+1}条",
+        }
+        d = post("/api/reviews", auto_payload)
+    check("第3条自动解锁", d.get("unlocked") is True and d.get("contribution") == 3, str(d))
+    check("解锁后评价直接公开", d.get("status") == "published")
+    pub5 = get("/api/reviews")["reviews"]
+    autos = [r for r in pub5 if r["author"] == auto_name]
+    check("解锁后3条均公开且带徽章", len(autos) == 3 and all(r["role"] == "volunteer" and r["verified"] for r in autos))
+    # 进度查询端点
+    cp = get("/api/contribution?author=" + urllib.parse.quote(auto_name))
+    check("贡献进度查询", cp["contribution"] == 3 and cp["promoted"] is True, str(cp))
 
     print(f"\n==== 结果：{PASS} 通过 / {FAIL} 失败 ====")
     return 1 if FAIL else 0

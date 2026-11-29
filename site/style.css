@@ -101,6 +101,12 @@ footer { text-align: center; font-size: 11px; color: #99a; padding: 20px; }
 .star-rate { display: flex; gap: 4px; margin-top: 6px; }
 .star-rate button { width: 44px; height: 44px; font-size: 30px; line-height: 1; background: none; border: 0; color: #d8d8d8; cursor: pointer; }
 .star-rate button.on { color: #e69500; }
+/* 贡献进度 / 自动解锁检测员 */
+.progress-box { background: #fffbea; border: 1px solid #f0e2ae; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+.progress-title { font-size: 13px; font-weight: 700; color: #96700c; }
+.progress-text { font-size: 12px; color: #7a6a35; margin: 4px 0 8px; line-height: 1.6; }
+.progress-track { height: 7px; background: #f0e6c8; border-radius: 4px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0; background: linear-gradient(90deg,#f0b400,#e69500); border-radius: 4px; transition: width .3s; }
 /* 提交后持久确认 */
 .submit-ok { background: #e6f5ec; border-radius: 10px; padding: 12px; margin-bottom: 12px; font-size: 13px; color: #1f7a46; }
 .submit-ok p { margin-top: 6px; color: #456; line-height: 1.7; }

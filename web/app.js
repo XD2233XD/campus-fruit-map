@@ -172,18 +172,42 @@ $('#review-form').addEventListener('submit', async e => {
     $('#review-form').querySelectorAll('.submit-ok').forEach(x => x.remove());
     const box = document.createElement('div');
     box.className = 'submit-ok';
-    box.innerHTML = role === 'volunteer'
-      ? '<b>✅ 已核验并公开</b><p>你的检测员评价已直接公开并带「已核验」徽章，帮后面同学少踩一个坑 🙌</p>'
-      : '<b>✅ 已收到，审核通过后会公开</b><p>谢谢你！这条评价会留在地图上，帮后面同学少踩一个坑。可到「审核台」查看它的状态。</p>';
+    if (d.unlocked) {
+      box.innerHTML = '<b>🎉 恭喜！已自动解锁志愿检测员身份</b><p>你已贡献 ' + d.contribution + ' 条评价。从现在起你的评价直接核验公开、带「已核验」徽章——谢谢你在帮后面的人 🙌</p>';
+    } else if (role === 'volunteer' || d.status === 'published') {
+      box.innerHTML = '<b>✅ 已核验并公开</b><p>你的检测员评价已直接公开并带「已核验」徽章，帮后面同学少踩一个坑 🙌</p>';
+    } else {
+      const left = Math.max(0, (d.threshold || 3) - (d.contribution || 0));
+      box.innerHTML = '<b>✅ 已收到，审核通过后会公开</b><p>谢谢你！这条评价会留在地图上，帮后面同学少踩一个坑。再发 <b>' + left + ' 条</b>即可自动解锁志愿检测员身份 ✨</p>';
+    }
     $('#review-form').prepend(box);
-    e.target.reset();
+    // 保留称呼，方便连续贡献与查看解锁进度；清空其它字段
+    $('#f-location').selectedIndex = 0;
+    $('#f-variety').value = ''; $('#f-price').value = ''; $('#f-comment').value = '';
+    $('#f-quality').selectedIndex = 0;
     $('#photo-name').textContent = '未选择照片';
     $('#f-score').value = '';
     $('#score-hint').textContent = '点星星打分，5 分最好';
     document.querySelectorAll('#f-score-stars button').forEach(b => b.classList.remove('on'));
     loadStats();
+    updateProgress();
   } else toast('提交失败：' + (d.error || '未知错误'));
 });
+
+// 贡献进度可视化（按称呼查后端）
+async function updateProgress() {
+  const name = $('#f-author').value.trim();
+  const txt = $('#progress-text');
+  const fill = $('#progress-fill');
+  if (!name) { txt.textContent = '填上称呼，看看你离解锁还差几步'; fill.style.width = '0%'; return; }
+  const d = await api('/api/contribution?author=' + encodeURIComponent(name));
+  const n = Math.min(d.contribution, d.threshold);
+  fill.style.width = (n / d.threshold * 100) + '%';
+  txt.textContent = d.promoted
+    ? '🎉 已解锁志愿检测员！你的评价将直接核验公开'
+    : '已贡献 ' + n + ' / ' + d.threshold + ' 条 · 再发 ' + (d.threshold - n) + ' 条自动解锁';
+}
+$('#f-author').addEventListener('input', () => { clearTimeout(window._progTimer); window._progTimer = setTimeout(updateProgress, 200); });
 
 // 星条打分（44px 触控区）
 const SCORE_WORDS = { 1: '差', 2: '较差', 3: '一般', 4: '不错', 5: '很好' };

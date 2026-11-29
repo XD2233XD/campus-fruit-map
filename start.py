@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
 ROOT = Path(__file__).resolve().parent
 SEED_PATH = ROOT / "data" / "seed.json"
@@ -160,6 +160,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/applications":
             return self._send(200, {"ok": True, "applications": _runtime.get("applications", [])})
 
+        if path == "/api/contribution":
+            params = {}
+            for kv in urlparse(self.path).query.split("&"):
+                if "=" in kv:
+                    k, v = kv.split("=", 1)
+                    params[k] = unquote(v)
+            author = params.get("author", "")
+            n = sum(1 for r in _runtime.get("reviews", []) if r.get("author") == author)
+            promoted = author in _runtime.get("promoted", [])
+            return self._send(200, {"ok": True, "author": author, "contribution": n,
+                                    "threshold": 3, "promoted": promoted})
+
         if path == "/api/stats":
             pub = visible_reviews()
             return self._send(200, {
@@ -189,28 +201,46 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"ok": False, "error": "score 必须是 1-5"})
             if not any(l["id"] == body["location_id"] for l in _seed.get("locations", [])):
                 return self._send(400, {"ok": False, "error": "location_id 不存在"})
-            # 演示身份：检测员提交的评价直接核验公开；普通同学进 pending 待审
-            as_volunteer = body.get("as_volunteer") is True
-            rec = {
-                "id": "U" + uuid.uuid4().hex[:8],
-                "location_id": body["location_id"],
-                "author": body["author"],
-                "role": "volunteer" if as_volunteer else "community",
-                "kind": body["kind"],
-                "variety": body["variety"],
-                "price": body["price"],
-                "quality": body["quality"],
-                "score": score,
-                "comment": body["comment"],
-                "status": "published" if as_volunteer else "pending",
-                "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                "verified": as_volunteer,
-            }
+            # 自动解锁：同一 author 累计提交达到阈值即晋升为志愿检测员
+            author = body["author"]
+            AUTO_PROMOTE_AT = 3
             with _lock:
+                user_reviews = [r for r in _runtime.get("reviews", []) if r.get("author") == author]
+                promoted_before = author in _runtime.get("promoted", [])
+                contribution = len(user_reviews) + 1  # 本次提交计入
+                just_unlocked = (not promoted_before and contribution >= AUTO_PROMOTE_AT)
+                promoted = promoted_before or just_unlocked
+                as_volunteer = body.get("as_volunteer") is True or promoted
+                if just_unlocked:
+                    _runtime.setdefault("promoted", []).append(author)
+                    # 解锁前该作者已公开的评价补标检测员徽章
+                    for r in _runtime.get("reviews", []):
+                        if r.get("author") == author:
+                            r["role"] = "volunteer"
+                            r["verified"] = True
+                            r["status"] = "published"
+                rec = {
+                    "id": "U" + uuid.uuid4().hex[:8],
+                    "location_id": body["location_id"],
+                    "author": author,
+                    "role": "volunteer" if as_volunteer else "community",
+                    "kind": body["kind"],
+                    "variety": body["variety"],
+                    "price": body["price"],
+                    "quality": body["quality"],
+                    "score": score,
+                    "comment": body["comment"],
+                    "status": "published" if as_volunteer else "pending",
+                    "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                    "verified": as_volunteer,
+                }
                 _runtime.setdefault("reviews", []).append(rec)
                 save_runtime()
             return self._send(200, {"ok": True, "id": rec["id"], "status": rec["status"],
-                                    "message": "已核验公开" if as_volunteer else "已提交，审核通过后公开"})
+                                    "unlocked": just_unlocked,
+                                    "contribution": contribution,
+                                    "threshold": AUTO_PROMOTE_AT,
+                                    "message": "🎉 已自动解锁检测员" if just_unlocked else ("已核验公开" if as_volunteer else "已提交，审核通过后公开")})
 
         if path == "/api/reviews/publish":
             rid = body.get("id")
