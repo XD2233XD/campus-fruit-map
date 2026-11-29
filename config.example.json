@@ -1,0 +1,20 @@
+{
+  "_comment": "复制本文件为 config.json 后填写。当前 AI 判品质功能留空占位，不调用任何 API。",
+  "app": {
+    "host": "127.0.0.1",
+    "port": 8901,
+    "title": "校园果实地图"
+  },
+  "vision": {
+    "_note": "AI 判品质接口预留。留空 = 演示模式，judge 端点返回占位结果。",
+    "enabled": false,
+    "provider": "",
+    "base_url": "",
+    "api_key": "",
+    "model": ""
+  },
+  "audit": {
+    "_note": "审核模式：manual = 社区反馈进 pending 待管理员手动发布",
+    "mode": "manual"
+  }
+}

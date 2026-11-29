@@ -1,0 +1,13 @@
+# 真实配置含 API key，绝不提交
+config.json
+config.local.json
+
+# 运行时数据（用户评价会写到这里，不进版本库）
+data/runtime.json
+
+# 临时/备份
+*.bak
+*.tmp
+__pycache__/
+*.pyc
+.DS_Store
