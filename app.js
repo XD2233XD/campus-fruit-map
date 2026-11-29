@@ -1,0 +1,172 @@
+/* 校园果实地图 — 纯静态版（数据内嵌 + localStorage 持久化）。零依赖、零后端。 */
+const SEED = {"_comment":"种子数据：示例点位与评价。用途=冷启动演示，非真实众包结果。志愿检测员为示例账号。","locations":[{"id":"L01","name":"一食堂门口水果摊","campus":"中心校区","spot":"一食堂东门","kind":"fruit","note":"整瓜现切都有，傍晚常有折扣"},{"id":"L02","name":"南门果切店","campus":"中心校区","spot":"南门商业街","kind":"cut","note":"主打果切拼盘，可自选品种"},{"id":"L03","name":"图书馆旁水果车","campus":"中心校区","spot":"图书馆西侧","kind":"fruit","note":"流动摊，傍晚出摊"},{"id":"L04","name":"东区超市果蔬区","campus":"东校区","spot":"教育超市一楼","kind":"cut","note":"有包装果切，明码标价"},{"id":"L05","name":"宿舍区水果便利店","campus":"东校区","spot":"7号楼下","kind":"fruit","note":"可代切"},{"id":"L06","name":"北门夜市果切摊","campus":"北校区","spot":"北门夜市入口","kind":"cut","note":"现切现卖，晚上人多"},{"id":"L07","name":"操场旁自动售货机","campus":"中心校区","spot":"操场主席台侧","kind":"cut","note":"只有盒装果切，补货不定"},{"id":"L08","name":"校医院后门小摊","campus":"中心校区","spot":"校医院后门","kind":"fruit","note":"西瓜品种多"}],"reviews":[{"id":"R01","location_id":"L01","author":"志愿检测员-小林","role":"volunteer","kind":"fruit","variety":"麒麟西瓜","price":"2.5元/斤","quality":"甜度高、籽少","score":5,"comment":"挑了三个里最沉的那个，切开确实甜。建议傍晚买，老板会挑好的卖。","status":"published","created_at":"2026-11-20 18:30","verified":true},{"id":"R02","location_id":"L02","author":"志愿检测员-阿哲","role":"volunteer","kind":"cut","variety":"麒麟西瓜+哈密瓜拼盘","price":"12元/盒","quality":"新鲜、切得整齐","score":5,"comment":"果切现做，哈密瓜偏甜、西瓜是这个季节该有的味道。盒子密封好，带回去没洒。","status":"published","created_at":"2026-11-21 12:10","verified":true},{"id":"R03","location_id":"L04","author":"志愿检测员-小满","role":"volunteer","kind":"cut","variety":"红富士苹果","price":"8元/盒","quality":"脆甜，稍微有点干","score":4,"comment":"苹果切块很均匀，就是放久了表面有点氧化，建议买回去尽快吃。","status":"published","created_at":"2026-11-22 09:45","verified":true},{"id":"R04","location_id":"L03","author":"同学-匿名","role":"community","kind":"fruit","variety":"甜王西瓜","price":"1.8元/斤","quality":"一般，偏生","score":2,"comment":"便宜是便宜，但挑的这个没熟透，拍声音偏脆。大家注意挑。","status":"published","created_at":"2026-11-22 17:20","verified":true},{"id":"R05","location_id":"L06","author":"同学-小陈","role":"community","kind":"cut","variety":"混合果切","price":"10元/盒","quality":"还行，芒果有点酸","score":3,"comment":"但品种挺多，量也足，晚上买比白天便宜两块。","status":"published","created_at":"2026-11-23 21:05","verified":true},{"id":"R06","location_id":"L05","author":"同学-匿名","role":"community","kind":"fruit","variety":"哈密瓜","price":"3元/斤","quality":"不错","score":4,"comment":"老板帮忙挑的，切开熟度刚好。","status":"pending","created_at":"2026-11-24 19:40","verified":false},{"id":"R07","location_id":"L08","author":"同学-匿名","role":"community","kind":"fruit","variety":"西瓜","price":"","quality":"没写清楚","score":3,"comment":"忘了多少钱了，瓜还行。","status":"pending","created_at":"2026-11-24 20:15","verified":false},{"id":"R08","location_id":"L02","author":"志愿检测员-阿哲","role":"volunteer","kind":"cut","variety":"麒麟西瓜","price":"6元/盒","quality":"纯西瓜果切，甜","score":5,"comment":"适合一个人吃，分量刚好，比整瓜方便。","status":"published","created_at":"2026-11-24 16:00","verified":true}]};
+const $ = (s) => document.querySelector(s);
+
+let allLocations = [];
+let campusFilter = '全部';
+
+// ---- 本地持久化状态 ----
+const LS_KEY = 'fruitmap.v1';
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
+    return {
+      reviews: Array.isArray(s.reviews) ? s.reviews : [],
+      judgeLog: Array.isArray(s.judgeLog) ? s.judgeLog : [],
+    };
+  } catch (e) { return { reviews: [], judgeLog: [] }; }
+}
+function saveState(s) { localStorage.setItem(LS_KEY, JSON.stringify(s)); }
+
+function allReviews() { return SEED.reviews.concat(loadState().reviews); }
+function isVolunteer(r) { return r.role === 'volunteer' && r.verified === true; }
+function visibleReviews(lid) {
+  return allReviews().filter(r =>
+    (!lid || r.location_id === lid) && (r.status === 'published' || isVolunteer(r)));
+}
+function pendingReviews() { return allReviews().filter(r => r.status === 'pending'); }
+
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+// ---- tab 切换 ----
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    $('#tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'audit') loadPending();
+  });
+});
+
+// ---- 统计 ----
+function loadStats() {
+  const pub = visibleReviews();
+  const volunteers = pub.filter(isVolunteer).length;
+  $('#stats').innerHTML = `
+    <div class="stat"><div class="n">${pub.length}</div><div class="l">公开评价</div></div>
+    <div class="stat"><div class="n">${volunteers}</div><div class="l">志愿检测</div></div>
+    <div class="stat"><div class="n">${23 + pub.length}</div><div class="l">帮到同学</div></div>`;
+}
+
+// ---- 点位 ----
+function loadLocations() {
+  allLocations = SEED.locations.map(loc => {
+    const vis = visibleReviews(loc.id);
+    return {
+      ...loc,
+      review_count: vis.length,
+      avg_score: vis.length ? +(vis.reduce((s, r) => s + (r.score || 0), 0) / vis.length).toFixed(1) : null,
+    };
+  });
+  const campuses = ['全部', ...new Set(allLocations.map(l => l.campus))];
+  $('#campus-filter').innerHTML = campuses.map(c =>
+    `<button class="chip ${c === campusFilter ? 'on' : ''}" data-campus="${c}">${c}</button>`).join('');
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => { campusFilter = chip.dataset.campus; loadLocations(); });
+  });
+  const list = allLocations.filter(l => campusFilter === '全部' || l.campus === campusFilter);
+  $('#locations').innerHTML = list.map(l => `
+    <div class="card loc" data-id="${l.id}">
+      <h3>${l.name}</h3>
+      <div class="meta">${l.campus} · ${l.spot} · ${l.kind === 'cut' ? '果切' : '整果'}</div>
+      <div class="meta">${l.note}</div>
+      <div class="meta">${l.review_count} 条评价 ${l.avg_score ? `<span class="rate">★ ${l.avg_score}</span>` : ''}</div>
+    </div>`).join('');
+  document.querySelectorAll('.loc').forEach(el => {
+    el.addEventListener('click', () => loadReviews(el.dataset.id));
+  });
+  $('#f-location').innerHTML = allLocations.map(l =>
+    `<option value="${l.id}">${l.name}</option>`).join('');
+}
+
+// ---- 评价列表 ----
+function loadReviews(lid) {
+  const d = visibleReviews(lid);
+  const loc = allLocations.find(l => l.id === lid);
+  $('#reviews-title').textContent = (loc ? loc.name : '') + ' · 公开评价';
+  $('#reviews-list').innerHTML = d.length ? d.map(r => `
+    <div class="review">
+      <div class="rh">
+        <span class="badge ${r.role === 'volunteer' ? 'vol' : 'com'}">${r.role === 'volunteer' ? '✅ 志愿检测员·已核验' : '社区反馈·已公开'}</span>
+        ${r.author} · ${r.created_at}
+      </div>
+      <div class="stars">${'★'.repeat(r.score)}${'☆'.repeat(5 - r.score)}</div>
+      <div class="fields"><b>品种</b> ${r.variety} ｜ <b>价格</b> ${r.price || '未提供'}（用户上报，以实际为准，${r.created_at || ''}） ｜ <b>质量</b> ${r.quality}</div>
+      <div class="comment">${r.comment}</div>
+    </div>`).join('') : '<p class="muted">还没有公开评价，来标第一条吧。</p>';
+  $('#reviews-box').style.display = 'block';
+  $('#reviews-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---- 拍一拍（占位） ----
+let photoName = '';
+$('#photo').addEventListener('change', e => { photoName = e.target.files[0]?.name || ''; });
+$('#judge-btn').addEventListener('click', () => {
+  if (!photoName) return toast('请先选一张照片');
+  const s = loadState();
+  s.judgeLog.push({ ts: new Date().toISOString(), filename: photoName, enabled: false });
+  saveState(s);
+  $('#judge-result').style.display = 'block';
+  $('#judge-result').innerHTML = `<div class="label">看着不错 ✅</div><div class="note">演示模式：AI 判品质接口已预留，当前未接入。仅供参考，不保熟 😋</div>`;
+});
+
+// ---- 提交评价 ----
+$('#review-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const required = ['f-location','f-author','f-variety','f-price','f-quality','f-score','f-comment'];
+  const missing = required.filter(id => !$(`#${id}`).value.trim());
+  if (missing.length) return toast('请填完所有字段');
+  const score = parseInt($('#f-score').value, 10);
+  if (!(score >= 1 && score <= 5)) return toast('评分必须是 1-5');
+  const s = loadState();
+  s.reviews.push({
+    id: 'U' + Math.random().toString(36).slice(2, 10),
+    location_id: $('#f-location').value,
+    author: $('#f-author').value.trim(),
+    role: 'community',
+    kind: $('#f-kind').value,
+    variety: $('#f-variety').value.trim(),
+    price: $('#f-price').value.trim(),
+    quality: $('#f-quality').value,
+    score: score,
+    comment: $('#f-comment').value.trim(),
+    status: 'pending',
+    created_at: new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-').slice(0, 16),
+    verified: false,
+  });
+  saveState(s);
+  toast('已提交，审核通过后公开 ✅');
+  e.target.reset();
+  loadStats();
+});
+
+// ---- 审核面板 ----
+function loadPending() {
+  const pend = pendingReviews();
+  $('#pending-list').innerHTML = pend.length ? pend.map(r => `
+    <div class="review">
+      <div class="rh"><span class="badge pending">待审核</span> ${r.author} · ${r.created_at}</div>
+      <div class="fields"><b>点位</b> ${(allLocations.find(l => l.id === r.location_id) || {}).name || r.location_id} ｜ <b>品种</b> ${r.variety} ｜ <b>价格</b> ${r.price || '未提供'} ｜ <b>质量</b> ${r.quality}</div>
+      <div class="comment">${r.comment}</div>
+      <button class="small" data-publish="${r.id}">通过并公开</button>
+    </div>`).join('') : '<p class="muted">没有待审核内容 👍</p>';
+  document.querySelectorAll('[data-publish]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const s = loadState();
+      const r = s.reviews.find(x => x.id === btn.dataset.publish);
+      if (r) { r.status = 'published'; r.verified = true; saveState(s); }
+      toast('已公开');
+      loadPending(); loadStats(); loadLocations();
+    });
+  });
+}
+
+loadStats();
+loadLocations();
