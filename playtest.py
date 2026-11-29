@@ -117,7 +117,8 @@ def c_submit(page):
     page.locator("#f-comment").fill("自测：帮后面的人标一句")
     page.locator("#review-form button[type=submit]").click()
     page.wait_for_timeout(200)
-    # 进审核 tab，看是否出现待审
+    # 审核台仅管理员可见：先切管理员身份，再进审核台
+    page.locator(".id-btn[data-role='admin']").click()
     page.locator(".tab[data-tab='audit']").click()
     page.wait_for_selector("#pending-list .review", timeout=5000)
     pending = page.locator("#pending-list .review").count()
@@ -150,12 +151,61 @@ def c_publish(page):
     return ok, f"审核 {before}→{after}, 被审条目公开={'是' if (key in allbody if key else author.split('·')[0].strip() in allbody) else '否'} (key={key!r})"
 
 
+def c_nav_contact(page):
+    nav = page.locator("#locations .loc .act").nth(0)
+    contact = page.locator("#locations .loc .act").nth(1)
+    href_nav = nav.get_attribute("href") or ""
+    href_tel = contact.get_attribute("href") or ""
+    ok = "amap" in href_nav and href_tel.startswith("tel:")
+    return ok, f"导航={href_nav[:45]!r}, 联系={href_tel!r}"
+
+
+def c_identity_gate(page):
+    # 切回同学身份：审核台应被锁、显示门禁提示；切管理员应解锁
+    page.locator(".id-btn[data-role='student']").click()
+    page.wait_for_timeout(100)
+    locked_cls = page.locator(".tab[data-tab='audit']").get_attribute("class") or ""
+    gate_style = page.locator("#audit-gate").get_attribute("style") or ""
+    page.locator(".id-btn[data-role='admin']").click()
+    page.wait_for_timeout(100)
+    unlocked_cls = page.locator(".tab[data-tab='audit']").get_attribute("class") or ""
+    ok = "locked" in locked_cls and "none" not in gate_style and "locked" not in unlocked_cls
+    return ok, f"同学身份锁={('locked' in locked_cls)}, 门禁display={gate_style!r}, 管理员解锁={'locked' not in unlocked_cls}"
+
+
+def c_apply_flow(page):
+    # 回到点位 tab 找申请入口 → 同学身份提交申请 → 切管理员 → 审核台审批
+    page.locator(".tab[data-tab='map']").click()
+    page.locator("#apply-open").click()
+    page.wait_for_selector("#tab-apply", state="visible")
+    page.locator("#ap-name").fill("自测同学-小王")
+    page.locator("#ap-reason").fill("我常在南门买果切，愿意实测帮大家")
+    page.locator("#apply-form button[type=submit]").click()
+    page.wait_for_timeout(200)
+    applied = "申请已提交" in page.locator("#apply-status").inner_text()
+    # 切管理员
+    page.locator(".id-btn[data-role='admin']").click()
+    page.wait_for_timeout(100)
+    admin_note = "管理员" in page.locator("#identity-note").inner_text()
+    page.locator(".tab[data-tab='audit']").click()
+    page.locator(".subtab[data-sub='apply']").click()
+    page.wait_for_timeout(150)
+    items = page.locator("#apply-list .apply-item").count()
+    approve = page.locator("[data-apply-approve]").count()
+    if approve:
+        page.locator("[data-apply-approve]").first.click()
+        page.wait_for_timeout(150)
+    approved = page.locator("#apply-list").inner_text()
+    ok = applied and admin_note and items >= 1 and "已通过" in approved
+    return ok, f"申请提交={applied}, 管理员身份={admin_note}, 待审项={items}, 审批后含'已通过'={'已通过' in approved}"
+
+
 def c_layout(page):
     w = page.evaluate("() => document.documentElement.scrollWidth")
     vw = page.evaluate("() => window.innerWidth")
     tabs = page.locator(".tab").count()
     ok = w <= vw + 1 and tabs == 4
-    return ok, f"390px 视口 scrollWidth={w} (viewport={vw}), tab 数={tabs}, 无横向溢出={w <= vw + 1}"
+    return ok, f"390px 视口 scrollWidth={w} (viewport={vw}), nav tab 数={tabs}, 无横向溢出={w <= vw + 1}"
 
 
 CASES = [
@@ -165,7 +215,10 @@ CASES = [
     Case("4. 拍一拍：选图→演示判断+免责", c_judge),
     Case("5. 标一句：填三字段提交→进待审", c_submit),
     Case("6. 审核：通过并公开→公开列表可见", c_publish),
-    Case("7. 手机视口布局无横向溢出", c_layout),
+    Case("7. 导航/联系按钮唤起正确 URI", c_nav_contact),
+    Case("8. 身份区分：同学看不到审核台", c_identity_gate),
+    Case("9. 申请检测员→管理员审批闭环", c_apply_flow),
+    Case("10. 手机视口布局无横向溢出", c_layout),
 ]
 
 

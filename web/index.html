@@ -10,6 +10,13 @@
 <header class="top">
   <div class="brand">🍉 校园果实地图</div>
   <div class="tagline">你随手标一句，后面的人少踩一个坑</div>
+  <div class="identity-bar">
+    <span>当前身份</span>
+    <button class="id-btn active" data-role="student">👤 同学</button>
+    <button class="id-btn" data-role="volunteer">✅ 检测员</button>
+    <button class="id-btn" data-role="admin">🛡️ 管理员</button>
+  </div>
+  <div class="identity-note" id="identity-note">演示身份切换：同学视角，可评价、可申请成为检测员。</div>
 </header>
 
 <nav class="tabs">
@@ -33,6 +40,11 @@
     <div id="reviews-box" class="reviews-box" style="display:none">
       <h3 id="reviews-title">评价</h3>
       <div id="reviews-list"></div>
+    </div>
+    <div class="apply-card card pad">
+      <h3>想让信息更可信？成为志愿检测员</h3>
+      <p class="muted">实地去看、去尝、去记录。你的评价会带「✅ 已核验」徽章，直接公开。</p>
+      <button class="primary ghost" id="apply-open">✍️ 申请成为检测员</button>
     </div>
   </section>
 
@@ -96,13 +108,46 @@
     </form>
   </section>
 
-  <!-- 审核 -->
+  <!-- 申请检测员 -->
+  <section id="tab-apply" class="panel">
+    <form id="apply-form" class="card pad">
+      <h3>申请成为志愿检测员</h3>
+      <p class="muted">告诉我们你是谁、为什么想加入。管理员审核通过后，你的评价将带「✅ 已核验」徽章。</p>
+      <label>姓名 / 称呼 <input id="ap-name" placeholder="如 同学-小李" required></label>
+      <label>常去的点位
+        <select id="ap-location" required></select>
+      </label>
+      <label>申请理由 <textarea id="ap-reason" rows="3" placeholder="如 我常在南区买水果，愿意帮大家实测品质…" required></textarea></label>
+      <button type="submit" class="primary">提交申请</button>
+      <p class="hint">提交后进入申请队列，管理员审核通过后即可升级。演示态：可在本页切换「管理员」身份查看审批。</p>
+      <div id="apply-status" class="submit-ok" style="display:none"></div>
+    </form>
+  </section>
+
+  <!-- 审核台（仅管理员可见） -->
   <section id="tab-audit" class="panel">
-    <div class="card pad">
-      <h3>待审核反馈</h3>
-      <p class="muted">社区反馈需审核后公开。此处为管理视图，用于把关内容可信度。</p>
-      <p class="hint">演示视图：模拟志愿检测员审核，正式版仅管理员可见。</p>
-      <div id="pending-list"></div>
+    <div id="audit-gate" class="card pad" style="display:none">
+      <h3>🛡️ 管理员专属</h3>
+      <p class="muted">当前为普通同学身份，审核台不对你开放。如需体验审批流程，请在顶部切换为「管理员」身份。</p>
+      <button class="primary ghost" id="audit-become">切换到管理员身份</button>
+    </div>
+    <div id="audit-body">
+      <div class="card pad">
+        <div class="audit-subtabs">
+          <button class="subtab active" data-sub="reviews">评价审核</button>
+          <button class="subtab" data-sub="apply">检测员申请</button>
+        </div>
+        <div id="sub-reviews">
+          <h3>待审核反馈</h3>
+          <p class="muted">社区反馈需审核后公开。此处为管理视图，用于把关内容可信度。</p>
+          <div id="pending-list"></div>
+        </div>
+        <div id="sub-apply" style="display:none">
+          <h3>待审批的志愿者申请</h3>
+          <p class="muted">通过后，该用户的评价将带「✅ 志愿检测员·已核验」徽章并直接公开。</p>
+          <div id="apply-list"></div>
+        </div>
+      </div>
     </div>
   </section>
 </main>

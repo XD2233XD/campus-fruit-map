@@ -15,7 +15,7 @@ const listeners = {};
 function mkEl(id) {
   return {
     id, value: '', textContent: '', innerHTML: '', style: {},
-    classList: { add() {}, remove() {} },
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     dataset: {},
     addEventListener(ev, fn) { (listeners[id + ':' + ev] ||= []).push(fn); },
     appendChild() {}, remove() {}, scrollIntoView() {}, prepend() {},

@@ -40,7 +40,8 @@ def load_all():
     if RUNTIME_PATH.exists():
         _runtime = json.loads(RUNTIME_PATH.read_text(encoding="utf-8"))
     else:
-        _runtime = {"reviews": [], "judge_log": []}
+        _runtime = {"reviews": [], "judge_log": [], "applications": []}
+    _runtime.setdefault("applications", [])
 
 
 def save_runtime():
@@ -156,6 +157,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/pending":
             return self._send(200, {"ok": True, "reviews": pending_reviews()})
 
+        if path == "/api/applications":
+            return self._send(200, {"ok": True, "applications": _runtime.get("applications", [])})
+
         if path == "/api/stats":
             pub = visible_reviews()
             return self._send(200, {
@@ -185,26 +189,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"ok": False, "error": "score 必须是 1-5"})
             if not any(l["id"] == body["location_id"] for l in _seed.get("locations", [])):
                 return self._send(400, {"ok": False, "error": "location_id 不存在"})
+            # 演示身份：检测员提交的评价直接核验公开；普通同学进 pending 待审
+            as_volunteer = body.get("as_volunteer") is True
             rec = {
                 "id": "U" + uuid.uuid4().hex[:8],
                 "location_id": body["location_id"],
                 "author": body["author"],
-                "role": "community",
+                "role": "volunteer" if as_volunteer else "community",
                 "kind": body["kind"],
                 "variety": body["variety"],
                 "price": body["price"],
                 "quality": body["quality"],
                 "score": score,
                 "comment": body["comment"],
-                "status": "pending",
+                "status": "published" if as_volunteer else "pending",
                 "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                "verified": False,
+                "verified": as_volunteer,
             }
             with _lock:
                 _runtime.setdefault("reviews", []).append(rec)
                 save_runtime()
-            return self._send(200, {"ok": True, "id": rec["id"], "status": "pending",
-                                    "message": "已提交，审核通过后公开"})
+            return self._send(200, {"ok": True, "id": rec["id"], "status": rec["status"],
+                                    "message": "已核验公开" if as_volunteer else "已提交，审核通过后公开"})
 
         if path == "/api/reviews/publish":
             rid = body.get("id")
@@ -237,6 +243,39 @@ class Handler(BaseHTTPRequestHandler):
                 "label": "看着不错 ✅", "score": 4,
                 "note": "演示模式：AI 判品质接口已预留，当前未接入。仅供参考，不保熟 😋",
             })
+
+        if path == "/api/apply":
+            required = ["name", "location_id", "reason"]
+            missing = [k for k in required if k not in body or body[k] == ""]
+            if missing:
+                return self._send(400, {"ok": False, "error": "缺少字段", "missing": missing})
+            if not any(l["id"] == body["location_id"] for l in _seed.get("locations", [])):
+                return self._send(400, {"ok": False, "error": "location_id 不存在"})
+            rec = {
+                "id": "A" + uuid.uuid4().hex[:8],
+                "name": body["name"],
+                "location_id": body["location_id"],
+                "reason": body["reason"],
+                "status": "pending",
+                "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            }
+            with _lock:
+                _runtime.setdefault("applications", []).append(rec)
+                save_runtime()
+            return self._send(200, {"ok": True, "id": rec["id"], "status": "pending"})
+
+        if path == "/api/applications/review":
+            aid = body.get("id")
+            decision = body.get("decision")
+            if decision not in ("approved", "rejected"):
+                return self._send(400, {"ok": False, "error": "decision 必须是 approved/rejected"})
+            with _lock:
+                rec = next((a for a in _runtime.get("applications", []) if a.get("id") == aid), None)
+                if not rec:
+                    return self._send(404, {"ok": False, "error": "申请不存在"})
+                rec["status"] = decision
+                save_runtime()
+            return self._send(200, {"ok": True, "id": aid, "status": decision})
 
         return self._send(404, {"ok": False, "error": "unknown route"})
 

@@ -1,9 +1,10 @@
-/* 校园果实地图 前端逻辑：原生 JS，零依赖 */
+/* 校园果实地图 前端逻辑：原生 JS，零依赖（动态版，走后端 API） */
 const $ = (s) => document.querySelector(s);
 const api = (url, opts) => fetch(url, opts).then(r => r.json());
 
 let allLocations = [];
 let campusFilter = '全部';
+let role = 'student'; // student | volunteer | admin（演示身份切换）
 
 function toast(msg) {
   const t = document.createElement('div');
@@ -13,14 +14,50 @@ function toast(msg) {
   setTimeout(() => t.remove(), 3500);
 }
 
-// ---- tab 切换 ----
+// ---- 身份切换（演示态） ----
+const ROLE_NOTES = {
+  student: '同学视角：可评价、可申请成为检测员；审核台不开放。',
+  volunteer: '志愿检测员视角：你的评价带「已核验」徽章并直接公开；审核台不开放。',
+  admin: '管理员视角：可进入审核台审批评价与检测员申请。',
+};
+function setRole(r) {
+  role = r;
+  document.querySelectorAll('.id-btn').forEach(b => b.classList.toggle('active', b.dataset.role === r));
+  $('#identity-note').textContent = ROLE_NOTES[r];
+  const auditTab = document.querySelector('.tab[data-tab="audit"]');
+  auditTab.classList.toggle('locked', r !== 'admin');
+  $('#audit-gate').style.display = r === 'admin' ? 'none' : 'block';
+  $('#audit-body').style.display = r === 'admin' ? 'block' : 'none';
+  if (r === 'admin') { loadPending(); loadApplications(); }
+}
+document.querySelectorAll('.id-btn').forEach(b => {
+  b.addEventListener('click', () => setRole(b.dataset.role));
+});
+
+// ---- tab 切换（通用激活函数，供 nav tab 与页面内按钮共用） ----
+function activateTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const panel = $('#tab-' + name);
+  if (panel) panel.classList.add('active');
+  if (name === 'audit') {
+    if (role !== 'admin') { toast('审核台仅管理员可见，请在顶部切换身份'); return; }
+    loadPending(); loadApplications();
+  }
+  if (name === 'apply') fillApplyLocation();
+}
 document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => activateTab(btn.dataset.tab, btn));
+});
+
+// ---- 审核台子 tab ----
+document.querySelectorAll('.subtab').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.subtab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    $('#tab-' + btn.dataset.tab).classList.add('active');
-    if (btn.dataset.tab === 'audit') loadPending();
+    $('#sub-reviews').style.display = btn.dataset.sub === 'reviews' ? 'block' : 'none';
+    $('#sub-apply').style.display = btn.dataset.sub === 'apply' ? 'block' : 'none';
   });
 });
 
@@ -31,6 +68,13 @@ async function loadStats() {
     <div class="stat"><div class="n">${d.published}</div><div class="l">条公开评价</div></div>
     <div class="stat"><div class="n">${d.volunteer}</div><div class="l">位志愿检测员</div></div>
     <div class="stat"><div class="n">${d.helped}</div><div class="l">次帮到同学</div></div>`;
+}
+
+// ---- 导航/联系 URI（不做地图 SDK，按店名唤起地图 App 或网页） ----
+function navUrl(loc) {
+  const q = encodeURIComponent(loc.name + ' ' + loc.campus);
+  // 高德网页 URI：手机端会尝试唤起高德 App，否则打开网页版
+  return 'https://uri.amap.com/search?keyword=' + q + '&city=济南';
 }
 
 // ---- 点位 ----
@@ -50,11 +94,14 @@ async function loadLocations() {
       <div class="meta">${l.campus} · ${l.spot} · ${l.kind === 'cut' ? '果切' : '整果'}</div>
       <div class="meta">${l.note}</div>
       <div class="meta">${l.review_count} 条评价 ${l.avg_score ? `<span class="rate">评分 ${l.avg_score.toFixed(1)}</span>` : ''}<span class="more">查看评价 ›</span></div>
+      <div class="actions">
+        <a class="act" href="${navUrl(l)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📍 导航</a>
+        <a class="act" href="tel:${(l.contact || '').replace(/[^0-9-]/g, '')}" onclick="event.stopPropagation()">📞 联系</a>
+      </div>
     </div>`).join('');
   document.querySelectorAll('.loc').forEach(el => {
     el.addEventListener('click', () => loadReviews(el.dataset.id));
   });
-  // 填评价表单的下拉
   $('#f-location').innerHTML = allLocations.map(l =>
     `<option value="${l.id}">${l.name}</option>`).join('');
 }
@@ -102,15 +149,21 @@ $('#judge-btn').addEventListener('click', async () => {
 // ---- 提交评价 ----
 $('#review-form').addEventListener('submit', async e => {
   e.preventDefault();
+  const required = ['f-location','f-author','f-variety','f-price','f-quality','f-score','f-comment'];
+  const missing = required.filter(id => !$('#' + id).value.trim());
+  if (missing.length) return toast('请填完所有字段（含评分）');
+  const score = parseInt($('#f-score').value, 10);
+  if (!(score >= 1 && score <= 5)) return toast('评分必须是 1-5');
   const payload = {
     location_id: $('#f-location').value,
     kind: $('#f-kind').value,
     variety: $('#f-variety').value.trim(),
     price: $('#f-price').value.trim(),
     quality: $('#f-quality').value,
-    score: $('#f-score').value,
+    score: score,
     author: $('#f-author').value.trim(),
-    comment: $('#f-comment').value.trim()
+    comment: $('#f-comment').value.trim(),
+    as_volunteer: role === 'volunteer', // 演示：检测员身份提交直接核验
   };
   const d = await api('/api/reviews', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
@@ -119,7 +172,9 @@ $('#review-form').addEventListener('submit', async e => {
     $('#review-form').querySelectorAll('.submit-ok').forEach(x => x.remove());
     const box = document.createElement('div');
     box.className = 'submit-ok';
-    box.innerHTML = '<b>✅ 已收到，审核通过后会公开</b><p>谢谢你！这条评价会留在地图上，帮后面同学少踩一个坑。可到「审核台」查看它的状态。</p>';
+    box.innerHTML = role === 'volunteer'
+      ? '<b>✅ 已核验并公开</b><p>你的检测员评价已直接公开并带「已核验」徽章，帮后面同学少踩一个坑 🙌</p>'
+      : '<b>✅ 已收到，审核通过后会公开</b><p>谢谢你！这条评价会留在地图上，帮后面同学少踩一个坑。可到「审核台」查看它的状态。</p>';
     $('#review-form').prepend(box);
     e.target.reset();
     $('#photo-name').textContent = '未选择照片';
@@ -141,7 +196,31 @@ $('#f-score-stars').addEventListener('click', e => {
   $('#score-hint').textContent = v + ' 分 · ' + SCORE_WORDS[v];
 });
 
-// ---- 审核面板 ----
+// ---- 申请检测员 ----
+function fillApplyLocation() {
+  $('#ap-location').innerHTML = allLocations.map(l =>
+    `<option value="${l.id}">${l.name}</option>`).join('');
+}
+$('#apply-open').addEventListener('click', () => activateTab('apply', null));
+$('#apply-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const payload = {
+    name: $('#ap-name').value.trim(),
+    location_id: $('#ap-location').value,
+    reason: $('#ap-reason').value.trim(),
+  };
+  const d = await api('/api/apply', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  });
+  if (d.ok) {
+    const box = $('#apply-status');
+    box.style.display = 'block';
+    box.innerHTML = '<b>✅ 申请已提交</b><p>已进入管理员审批队列。可切换为「管理员」身份，在审核台 →「检测员申请」查看并审批。</p>';
+    e.target.reset();
+  } else toast('提交失败：' + (d.error || '未知错误'));
+});
+
+// ---- 审核台：评价 ----
 async function loadPending() {
   const d = await api('/api/pending');
   $('#pending-list').innerHTML = d.reviews.length ? d.reviews.map(r => `
@@ -162,5 +241,36 @@ async function loadPending() {
   });
 }
 
+// ---- 审核台：检测员申请 ----
+async function loadApplications() {
+  const d = await api('/api/applications');
+  $('#apply-list').innerHTML = d.applications.length ? d.applications.map(a => `
+    <div class="apply-item">
+      <div class="who">${a.name} · ${a.status === 'pending' ? '⏳ 待审批' : a.status === 'approved' ? '✅ 已通过' : '❌ 已驳回'}</div>
+      <div class="why">常去：${(allLocations.find(l => l.id === a.location_id) || {}).name || a.location_id}<br>理由：${a.reason}</div>
+      ${a.status === 'pending' ? `<div class="btns">
+        <button class="small" data-apply-approve="${a.id}">通过晋升</button>
+        <button class="small warn" data-apply-reject="${a.id}">驳回</button>
+      </div>` : ''}
+    </div>`).join('') : '<p class="muted">暂无申请 👍</p>';
+  document.querySelectorAll('[data-apply-approve]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await api('/api/applications/review', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: btn.dataset.applyApprove, decision: 'approved' }) });
+      toast('已通过，晋升为志愿检测员'); loadApplications(); loadStats();
+    });
+  });
+  document.querySelectorAll('[data-apply-reject]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await api('/api/applications/review', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: btn.dataset.applyReject, decision: 'rejected' }) });
+      toast('已驳回'); loadApplications();
+    });
+  });
+}
+
+$('#audit-become').addEventListener('click', () => setRole('admin'));
+
 loadStats();
 loadLocations();
+setRole('student');

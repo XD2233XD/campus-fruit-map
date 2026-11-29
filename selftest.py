@@ -114,6 +114,37 @@ def main():
     except urllib.error.HTTPError as e:
         check("无效点位被拒", e.code == 400)
 
+    # 12. 检测员身份提交 → 直接核验公开
+    vol_payload = dict(payload, as_volunteer=True, author="自审-检测员")
+    d = post("/api/reviews", vol_payload)
+    vid = d.get("id")
+    check("检测员提交直接公开", d.get("status") == "published" and bool(vid), str(d))
+    pub4 = get("/api/reviews")["reviews"]
+    vr = next((r for r in pub4 if r["id"] == vid), None)
+    check("检测员评价带核验徽章字段", bool(vr and vr.get("role") == "volunteer" and vr.get("verified") is True))
+
+    # 13. 申请成为检测员 → pending
+    apply_payload = {"name": "自审-申请人", "location_id": "L01", "reason": "自审测试申请"}
+    d = post("/api/apply", apply_payload)
+    aid = d.get("id")
+    check("申请提交成功", d.get("ok") and d.get("status") == "pending" and bool(aid), str(d))
+    apps = get("/api/applications")["applications"]
+    check("申请进入列表", any(a["id"] == aid for a in apps))
+
+    # 14. 审批通过 → status 变更
+    d = post("/api/applications/review", {"id": aid, "decision": "approved"})
+    check("审批通过", d.get("ok") and d.get("status") == "approved", str(d))
+    apps2 = get("/api/applications")["applications"]
+    a2 = next((a for a in apps2 if a["id"] == aid), None)
+    check("申请状态已更新", bool(a2 and a2["status"] == "approved"))
+
+    # 15. 申请缺字段被拒
+    try:
+        post("/api/apply", {"name": "只有名字"})
+        check("申请缺字段被拒", False, "竟然通过了")
+    except urllib.error.HTTPError as e:
+        check("申请缺字段被拒", e.code == 400)
+
     print(f"\n==== 结果：{PASS} 通过 / {FAIL} 失败 ====")
     return 1 if FAIL else 0
 
