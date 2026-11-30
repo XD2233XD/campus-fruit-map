@@ -24,6 +24,7 @@
   <button class="tab" data-tab="judge">📷 拍一拍</button>
   <button class="tab" data-tab="submit">✍️ 标一句</button>
   <button class="tab" data-tab="audit">🛡️ 审核台</button>
+  <button class="tab" data-tab="chat">💬 留言墙</button>
 </nav>
 
 <main>
@@ -157,7 +158,42 @@
   </section>
 </main>
 
+  <!-- 留言墙 -->
+  <section id="tab-chat" class="panel">
+    <div class="card pad" style="margin-top:16px">
+      <h2 style="margin-bottom:8px">💬 吃瓜留言墙</h2>
+      <p class="muted">吐槽一个坑、安利一个宝藏点位——留言即时贴在墙上，只保存在本机浏览器，刷新不丢。评委可自由试用。</p>
+      <p style="font-size:12px;color:#b5651d;margin-top:10px">⚠️ 演示功能：留言仅存于你当前浏览器，不会上传、其他人看不到；请勿填写真实联系方式。</p>
+    </div>
+    <form id="chat-form" class="card pad" style="margin-top:14px" onsubmit="submitChat(event)">
+      <label>你的称呼 *<input id="chat-nick" maxlength="20" placeholder="如：爱吃瓜的同学" required></label>
+      <label style="margin-top:10px">留言 *<input id="chat-text" maxlength="140" placeholder="一句话说说你踩过的坑或宝藏点位…" required></label>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;flex-wrap:wrap">
+        <span class="muted" id="chat-count" style="font-size:12.5px">共 0 条留言</span>
+        <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span id="chat-sync-status" style="font-size:11.5px;font-weight:600;color:#1f7a46;background:#e6f5ec;padding:4px 10px;border-radius:20px">未配置后端 · 纯本机模式</span>
+          <button type="button" class="primary ghost" onclick="toggleChatCfg()">⚙ 配置</button>
+          <button type="button" class="primary ghost" onclick="WallSync.syncNow()" title="立即上传待同步留言并拉取最新">↻ 立即同步</button>
+          <button type="button" class="primary ghost" onclick="clearChat()">重置</button>
+          <button type="submit" class="primary">贴上留言墙</button>
+        </span>
+      </div>
+    </form>
+    <div id="chat-cfg-box" class="card pad" style="display:none;margin-top:14px">
+      <label style="font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:6px">
+        后端地址（留空 = 纯本机演示；填入后自动双向同步）
+        <input id="chat-backend-url" type="url" placeholder="https://你的隧道地址 或 http://127.0.0.1:8787" style="padding:10px 12px;border:1px solid #ccd8d0;border-radius:8px;margin-top:6px;font-family:inherit">
+      </label>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="primary" onclick="saveChatBackend()">保存并立即同步</button>
+        <button type="button" class="primary ghost" onclick="document.getElementById('chat-backend-url').value='';saveChatBackend()">清空（回到本机模式）</button>
+      </div>
+    </div>
+    <div id="chat-list" style="display:grid;gap:12px;margin-top:14px"></div>
+  </section>
+
 <footer>校园果实地图 · 公益演示作品 · 数据仅供参考</footer>
+<script src="wall-sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

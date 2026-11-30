@@ -388,6 +388,71 @@ $('#audit-become').addEventListener('click', () => setRole('admin'));
 loadStats();
 loadLocations();
 setRole('student');
+
+/* ---------- 留言墙（纯本地演示，localStorage，不上传、不接后端） ---------- */
+const CHAT_KEY = 'fruitmap_chat_v1';
+/* 初始示例：取自齐鲁工大在校生论坛真实水果帖（昵称与时间保留原样） */
+const CHAT_SEED = [
+  {nick:'壮观的发带', text:'给大家避雷一下汇果，他家的东西基本都不够称的，同学们买了之后尽量称一下', time:'2026-11-17 17:35'},
+  {nick:'神秘同学2099322638', text:'二教楼下水果摊糖葫芦好吃吗是刺客吗', time:'2026-11-18 19:02'},
+  {nick:'神秘同学488136574', text:'烟台苹果 1.5r一个', time:'2026-11-11 12:59'},
+  {nick:'我不想', text:'可以不要在图书馆吃酸奶水果捞吗，我找了半天什么东西馊了。', time:'2026-11-16 01:11'},
+  {nick:'风去', text:'2号楼中间卖水果的太舒服了，不到一块钱一根的香蕉，还可以上晚自习顺路买', time:'2026-11-22 17:58'},
+  {nick:'强健的大碗', text:'夜市现在有苹果糖吗', time:'2026-11-15 19:01'}
+];
+function _chatLoad(){
+  try{ const s=JSON.parse(localStorage.getItem(CHAT_KEY)); if(s&&Array.isArray(s.list)) return s.list; }catch(e){}
+  const list=CHAT_SEED.map((x,i)=>({id:'seed'+i,nick:x.nick,text:x.text,time:x.time,mine:false}));
+  _chatSave(list); return list;
+}
+function _chatSave(list){ try{ localStorage.setItem(CHAT_KEY,JSON.stringify({list:list})); }catch(e){} }
+function _chatNow(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function loadChat(){
+  const el=$('#chat-list'); if(!el) return;
+  const list=_chatLoad();
+  const cnt=$('#chat-count'); if(cnt) cnt.textContent='共 '+list.length+' 条留言';
+  el.innerHTML=list.slice().reverse().map(x=>`
+    <div class="card" style="padding:14px 18px;border-left:3px solid ${x.mine?'#1f7a46':'#e3e8e4'}">
+      <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:6px">
+        <span style="width:26px;height:26px;border-radius:50%;background:#1f7a46;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;flex:0 0 auto">${esc(String(x.nick||'?').slice(0,1))}</span>
+        <b style="color:#1f7a46;font-size:13.5px">${esc(x.nick)}</b>
+        ${x.mine?'<span style="font-size:10.5px;font-weight:700;color:#1f7a46;background:#e6f5ec;padding:1px 8px;border-radius:20px">本机</span>':''}
+        <time style="margin-left:auto;font-size:11.5px;color:#889">${esc(x.time)}</time>
+      </div>
+      <p style="font-size:13.5px;line-height:1.7;color:#1d2b24;word-break:break-word">${esc(x.text)}</p>
+    </div>`).join('');
+}
+function submitChat(e){
+  e.preventDefault();
+  const n=$('#chat-nick'), t=$('#chat-text');
+  const nick=(n.value||'').trim(), text=(t.value||'').trim();
+  if(!nick||!text){ toast('请填写称呼和留言'); return; }
+  const list=_chatLoad();
+  list.push({id:'c'+Date.now()+Math.random().toString(16).slice(2,6),nick:nick,text:text,
+             time:_chatNow(),mine:true,sync:'pending',tries:0});
+  _chatSave(list); t.value=''; loadChat();
+  if(window.WallSync) WallSync.syncNow();
+  toast(window.WallSync&&window.WallSync.getBackend()?'已贴上留言墙，正在后台同步…':'已贴上留言墙（仅保存在本机）');
+}
+function clearChat(){ try{localStorage.removeItem(CHAT_KEY);}catch(e){} loadChat(); toast('已重置为初始示例留言'); }
+function toggleChatCfg(){
+  const box=$('#chat-cfg-box'); if(!box) return;
+  const show=box.style.display==='none'; box.style.display=show?'block':'none';
+  if(show) $('#chat-backend-url').value=WallSync.getBackend();
+}
+function saveChatBackend(){
+  const u=$('#chat-backend-url').value;
+  WallSync.setBackend(u); toast(u?'已保存后端地址，正在同步…':'已回到纯本机模式');
+}
+loadChat();
+if(window.WallSync){
+  WallSync.init({
+    wall:'fruitmap', storageKey:CHAT_KEY,
+    load:_chatLoad, save:_chatSave, esc:esc, render:loadChat, toast:toast,
+    onStatus:function(s){const el=$('#chat-sync-status');if(el)el.textContent=s;}
+  });
+}
 '''
 
 
@@ -400,10 +465,15 @@ def main():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     html = html.replace('href="/style.css"', 'href="style.css"')
     html = html.replace('src="/app.js"', 'src="app.js"')
+    html = html.replace('src="/wall-sync.js"', 'src="wall-sync.js"')
     (SITE / "index.html").write_text(html, encoding="utf-8")
     css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
     (SITE / "style.css").write_text(css, encoding="utf-8")
-    print(f"[静态版] 已生成 {SITE}（index.html / style.css / app.js，数据内嵌 {len(SEED['locations'])} 点位 + {len(SEED['reviews'])} 评价）")
+    # 留言墙同步层（本地缓冲 + 断线重试 + 双向同步）
+    (SITE / "wall-sync.js").write_text(
+        (ROOT / "web" / "wall-sync.js").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    print(f"[静态版] 已生成 {SITE}（index.html / style.css / app.js / wall-sync.js，数据内嵌 {len(SEED['locations'])} 点位 + {len(SEED['reviews'])} 评价）")
 
 
 if __name__ == "__main__":
